@@ -1,5 +1,8 @@
 ﻿import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Image, Alert } from 'react-native';
+import {
+  View, Text, StyleSheet, Pressable, Image,
+  Alert, KeyboardAvoidingView, Platform, ScrollView
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import CustomInput from '../components/CustomInput';
@@ -17,15 +20,10 @@ export default function ForgotPasswordScreen({ navigation }: any) {
       Alert.alert('Error', 'Please enter your email address');
       return;
     }
-    
     setLoading(true);
     try {
-      // 1. Call the backend to trigger the Supabase email
       await api.forgotPassword(email);
-      
       Alert.alert('Success', 'An OTP has been sent to your email.');
-      
-      // 2. Pass the email string dynamically to the OTP screen
       navigation.navigate('OtpVerification', { email });
     } catch (error: any) {
       Alert.alert('Error', error.message || 'Failed to send OTP.');
@@ -36,41 +34,68 @@ export default function ForgotPasswordScreen({ navigation }: any) {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      
+      {/* Back button sits outside KeyboardAvoidingView so it never moves */}
       <View style={styles.header}>
         <Pressable onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </Pressable>
       </View>
-      <View style={styles.content}>
-        <Image source={require('../../assets/resetdog.png')} style={styles.image} resizeMode="contain" />
-        
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Forgot Password?</Text>
-        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          Don't worry! It happens. Please enter the email address associated with your account.
-        </Text>
-        
-        <CustomInput 
-          label="Email Address" 
-          placeholder="Enter your email" 
-          value={email} 
-          onChangeText={setEmail} 
-          keyboardType="email-address" 
-          autoCapitalize="none" 
-        />
-        
-        <View style={{ marginTop: 20 }}>
-          <PrimaryButton title="Send OTP" onPress={handleSendOTP} loading={loading} />
-        </View>
-      </View>
+
+      <KeyboardAvoidingView
+        style={styles.keyboardView}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Image
+            source={require('../../assets/resetdog.png')}
+            style={styles.image}
+            resizeMode="contain"
+          />
+
+          <Text style={[styles.title, { color: colors.textPrimary }]}>
+            Forgot Password?
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Don't worry! It happens. Please enter the email address associated with your account.
+          </Text>
+
+          <CustomInput
+            label="Email Address"
+            placeholder="Enter your email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+
+          <View style={{ marginTop: 20 }}>
+            <PrimaryButton title="Send OTP" onPress={handleSendOTP} loading={loading} />
+          </View>
+
+        </ScrollView>
+      </KeyboardAvoidingView>
+
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  header: { padding: 16 },
+  header: { paddingHorizontal: 16, paddingTop: 8 },
   backBtn: { padding: 8, alignSelf: 'flex-start' },
-  content: { flex: 1, paddingHorizontal: 24, justifyContent: 'center', paddingBottom: 100 },
+  keyboardView: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    justifyContent: 'center',
+    paddingBottom: 40,
+  },
   image: { width: 150, height: 150, alignSelf: 'center', marginBottom: 30 },
   title: { fontSize: 28, fontFamily: 'DMSerifDisplay_400Regular', marginBottom: 10, textAlign: 'center' },
   subtitle: { fontSize: 16, fontFamily: 'DMSans_400Regular', textAlign: 'center', marginBottom: 30, lineHeight: 24 },

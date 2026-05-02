@@ -47,6 +47,10 @@ export default function AdminReportsScreen({ navigation }: any) {
   const load = useCallback(async () => {
     try {
       const data = await api.getAdminReports();
+      console.log(
+        "[ADMIN-REPORTS] sample report:",
+        JSON.stringify(data?.[0], null, 2),
+      );
       setReports(data || []);
     } catch (e) {
       console.error("[ADMIN-REPORTS] load failed", e);
@@ -129,11 +133,22 @@ export default function AdminReportsScreen({ navigation }: any) {
 
   const handleReviewConversation = (report: any) => {
     // [USER-REPORT-MODERATION] User reports should be reviewed in the exact reporter/reported thread before deletion.
+    const user2Id =
+      report.reported_user_id || report.reported_user?.id || report.item_id;
+
+    if (!report.reporter_id || !user2Id) {
+      Alert.alert(
+        "Error",
+        "Could not find conversation participants. The report data may be incomplete.",
+      );
+      return;
+    }
+
     navigation.navigate("AdminMessageThreadScreen", {
       user1: report.reporter_id,
       user1Name:
         report.reporter?.full_name || report.reporter?.email || "Reporter",
-      user2: report.item_id,
+      user2: user2Id,
       user2Name:
         report.reported_user?.full_name ||
         report.reported_user?.email ||
@@ -184,30 +199,53 @@ export default function AdminReportsScreen({ navigation }: any) {
 
       {/* filter tabs */}
       <View style={[styles.tabWrapper, { borderBottomColor: colors.border }]}>
-  <ScrollView
-    horizontal
-    showsHorizontalScrollIndicator={false}
-    contentContainerStyle={styles.tabRowContent}
-  >
-    {(['All', 'Pet Listing', 'Community Post', 'User Report'] as FilterTab[]).map((f) => {
-      const active = filter === f;
-      return (
-        <Pressable
-          key={f}
-          style={[styles.tab, active && { borderBottomColor: colors.accent }]}
-          onPress={() => setFilter(f)}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabRowContent}
         >
-          <Text style={[styles.tabText, { color: active ? colors.accent : colors.textSecondary }]}>
-            {f}
-          </Text>
-          <Text style={[styles.tabCount, { color: active ? colors.accent : colors.textSecondary, opacity: active ? 1 : 0.6 }]}>
-            {countFor(f)}
-          </Text>
-        </Pressable>
-      );
-    })}
-  </ScrollView>
-</View>
+          {(
+            [
+              "All",
+              "Pet Listing",
+              "Community Post",
+              "User Report",
+            ] as FilterTab[]
+          ).map((f) => {
+            const active = filter === f;
+            return (
+              <Pressable
+                key={f}
+                style={[
+                  styles.tab,
+                  active && { borderBottomColor: colors.accent },
+                ]}
+                onPress={() => setFilter(f)}
+              >
+                <Text
+                  style={[
+                    styles.tabText,
+                    { color: active ? colors.accent : colors.textSecondary },
+                  ]}
+                >
+                  {f}
+                </Text>
+                <Text
+                  style={[
+                    styles.tabCount,
+                    {
+                      color: active ? colors.accent : colors.textSecondary,
+                      opacity: active ? 1 : 0.6,
+                    },
+                  ]}
+                >
+                  {countFor(f)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
       {loading ? (
         <ActivityIndicator
           size="large"
@@ -448,7 +486,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 18, fontFamily: "DMSans_700Bold" },
   headerSub: { fontSize: 12, fontFamily: "DMSans_400Regular", marginTop: 1 },
-    tabWrapper: {
+  tabWrapper: {
     borderBottomWidth: StyleSheet.hairlineWidth, // single source of truth for the divider
   },
   tabRowContent: { paddingHorizontal: 4 },
