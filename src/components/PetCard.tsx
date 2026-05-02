@@ -53,7 +53,7 @@ export default function PetCard({ pet, onPress }: Props) {
   };
 
   const cityOnly = (pet.location || '').split(',')[0] || 'Unknown';
-  const ageLabel = `${pet.age} ${pet.age === 1 ? 'year' : 'years'} old`;
+  const ageLabel = `${pet.age} old`;
   const genderIcon = pet.gender === 'male' ? '♂' : pet.gender === 'female' ? '♀' : '';
   const genderColor = pet.gender === 'male' ? '#3B82F6' : '#EC4899';
 

@@ -150,7 +150,7 @@ export default function HomeScreen({ navigation, route }: any) {
 
       const socket = io(SOCKET_URL);
       socketRef.current = socket;
-      socket.emit('register', userId);
+      socket.emit('register', userId.toLowerCase());
 
       try {
         await refreshUnreadMessageCount();
@@ -160,7 +160,7 @@ export default function HomeScreen({ navigation, route }: any) {
 
       // Listen for incoming messages and update badge
       socket.on('receive_message', async (newMessage: any) => {
-        if (newMessage.sender_id !== userId) {
+        if (newMessage.sender_id.toLowerCase() !== userId.toLowerCase()) {
           await refreshUnreadMessageCount(); // [MESSAGING-FIX]
         }
       });

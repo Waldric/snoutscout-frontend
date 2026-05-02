@@ -51,6 +51,7 @@ export default function EditProfileScreen({ navigation }: any) {
       setUploading(true);
       try {
         const userId = await AsyncStorage.getItem('userId');
+        if (!userId) return;
         const uri = result.assets[0].uri;
         const filename = uri.split('/').pop();
         const match = /\.(\w+)$/.exec(filename || '');

@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import CustomInput from '../components/CustomInput';
 import PrimaryButton from '../components/PrimaryButton';
 import { useTheme } from '../context/ThemeContext';
@@ -43,7 +44,8 @@ export default function SignupScreen({ navigation }: any) {
       setIsLoading(true);
       try {
         // CALL BACKEND REGISTRATION
-        await api.register(form.email, form.password, form.fullName);
+        const response = await api.register(form.email, form.password, form.fullName);
+        await AsyncStorage.setItem('userId', response.user.id);
         setIsLoading(false);
         navigation.navigate('Home');
       } catch (err: any) {

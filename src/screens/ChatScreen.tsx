@@ -99,7 +99,7 @@ export default function ChatScreen({ route, navigation }: any) {
 
       // Create new socket connection
       socketRef.current = io(SOCKET_URL);
-      socketRef.current.emit("register", currentSenderId);
+      socketRef.current.emit("register", currentSenderId.toLowerCase());
 
       // Set up event listeners
       socketRef.current.on("receive_message", (newMessage) => {

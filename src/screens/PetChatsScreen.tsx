@@ -66,17 +66,18 @@ export default function PetChatsScreen({ navigation, onChatEnter }: any) {
     const socket = io(SOCKET_URL);
     socketRef.current = socket;
 
-    socket.emit("register", currentUserId);
+    socket.emit("register", currentUserId.toLowerCase());
 
    socket.on("receive_message", async (newMessage: any) => {
+  const lowerCurrent = currentUserId.toLowerCase();
   const partnerId =
-    newMessage.sender_id === currentUserId
+    newMessage.sender_id.toLowerCase() === lowerCurrent
       ? newMessage.receiver_id
       : newMessage.sender_id;
 
   // Capture whether this partner already exists BEFORE any setState
   setConversations((prev) => {
-    const idx = prev.findIndex((c) => c.partnerId === partnerId);
+    const idx = prev.findIndex((c) => c.partnerId.toLowerCase() === partnerId.toLowerCase());
     if (idx < 0) return prev; // new convo — handled async below
 
     const next = [...prev];
@@ -92,7 +93,7 @@ export default function PetChatsScreen({ navigation, onChatEnter }: any) {
   // ✅ Use functional read to check live state
   const isNewConversation = await new Promise<boolean>((resolve) => {
     setConversations((prev) => {
-      resolve(prev.findIndex((c) => c.partnerId === partnerId) < 0);
+      resolve(prev.findIndex((c) => c.partnerId.toLowerCase() === partnerId.toLowerCase()) < 0);
       return prev; // no-op setter just to read state
     });
   });
@@ -126,7 +127,7 @@ export default function PetChatsScreen({ navigation, onChatEnter }: any) {
   }
 
   // [MESSAGING-FIX] Incoming messages should stay unread until the user opens that conversation.
-  if (newMessage.sender_id !== currentUserId) {
+  if (newMessage.sender_id.toLowerCase() !== lowerCurrent) {
     const readRaw = await AsyncStorage.getItem(CHAT_READ_KEY);
     setReadMap(readRaw ? JSON.parse(readRaw) : {});
   }
@@ -135,11 +136,15 @@ export default function PetChatsScreen({ navigation, onChatEnter }: any) {
     // [CONVERSATION-DELETE-FIX] Listen for conversation deletion events
     socket.on("conversation_deleted", (payload: any) => {
       const { user1, user2, deletedBy } = payload;
-      if (deletedBy !== currentUserId) return; // Only handle deletions by current user
+      const lowerDeletedBy = deletedBy?.toLowerCase();
+      const lowerCurrentUserId = currentUserId?.toLowerCase();
+      if (lowerDeletedBy !== lowerCurrentUserId) return;
 
       // Remove the deleted conversation from the list
-      const partnerId = user1 === currentUserId ? user2 : user1;
-      setConversations((prev) => prev.filter((c) => c.partnerId !== partnerId));
+      const lowerUser1 = user1?.toLowerCase();
+      const lowerUser2 = user2?.toLowerCase();
+      const partnerId = lowerUser1 === lowerCurrentUserId ? lowerUser2 : lowerUser1;
+      setConversations((prev) => prev.filter((c) => c.partnerId.toLowerCase() !== partnerId));
     });
 
     return () => {

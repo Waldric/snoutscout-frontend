@@ -111,7 +111,7 @@ export default function EditPetPostScreen({ route, navigation }: any) {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
+      <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.background}]}>
         <Pressable onPress={() => navigation.goBack()}>
           <Ionicons name="chevron-back" size={26} color={colors.textPrimary} />
         </Pressable>
@@ -161,15 +161,6 @@ export default function EditPetPostScreen({ route, navigation }: any) {
             </View>
             <View style={{ flex: 1, marginLeft: 8 }}>
               <CustomDropdown label="Unit" value={ageUnitState} options={['Years', 'Months']} onSelect={(v: string) => setAgeUnitState(v)} />
-            </View>
-          </View>
-
-          <View style={{ flexDirection: 'row' }}>
-            <View style={{ flex: 1, marginRight: 8 }}>
-              <CustomDropdown label="Size" value={form.size} options={SIZES_LIST} onSelect={(v: string) => setForm({ ...form, size: v })} />
-            </View>
-            <View style={{ flex: 1, marginLeft: 8 }}>
-              <CustomInput label="Weight (kg)" value={form.weight_kg} onChangeText={(t: string) => setForm({ ...form, weight_kg: t })} keyboardType="numeric" />
             </View>
           </View>
 
