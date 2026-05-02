@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
   greetBig: { fontSize: 26, fontFamily: 'DMSerifDisplay_400Regular' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  badge: { position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#EF4444', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3 },
+  badge: { position: 'absolute', top: 5, right: 6, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#EF4444', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3 },
   badgeText: { color: '#FFF', fontSize: 9, fontFamily: 'DMSans_700Bold' },
   avatar: { width: 40, height: 40, borderRadius: 20, borderWidth: 2 },
   avatarFallback: { justifyContent: 'center', alignItems: 'center' },
