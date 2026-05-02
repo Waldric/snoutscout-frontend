@@ -48,7 +48,7 @@ io.on('connection', (socket) => {
     });
 
     // 2. Listen for outgoing messages
-    socket.on('send_message', async (data) => {
+    socket.on('send_message', async (data, ackCallback) => {
         const { sender_id, receiver_id, text } = data;
 
         try {
@@ -64,6 +64,11 @@ io.on('connection', (socket) => {
                 io.to(receiver_id.toLowerCase()).emit('receive_message', savedMsg);
                 // Send it back to the sender so it appears on their screen too
                 socket.emit('receive_message', savedMsg);
+
+                // Acknowledge successful send
+                if (typeof ackCallback === 'function') {
+                    ackCallback({ success: true, message: savedMsg });
+                }
 
                 // [PUSH-NOTIF] also push to receiver's device
                 if (sender_id !== receiver_id) {
@@ -81,9 +86,16 @@ io.on('connection', (socket) => {
                         console.error('[PUSH-NOTIF] message push failed:', pushErr.message);
                     }
                 }
+            } else {
+                if (typeof ackCallback === 'function') {
+                    ackCallback({ success: false, error: error?.message || 'Failed to save message' });
+                }
             }
         } catch (err) {
             console.error('[SOCKET ERROR]', err);
+            if (typeof ackCallback === 'function') {
+                ackCallback({ success: false, error: err.message });
+            }
         }
     });
 
