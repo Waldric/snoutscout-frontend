@@ -17,6 +17,7 @@ const uploadAvatar = async (req, res) => {
         const { userId } = req.body;
         
         if (!file) return res.status(400).json({ error: 'No image provided' });
+        if (!userId || userId === 'null') return res.status(400).json({ error: 'userId is required' });
 
         // Create a unique filename: user_id + timestamp + extension
         const fileExt = file.originalname.split('.').pop();

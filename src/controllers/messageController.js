@@ -68,8 +68,8 @@ const deleteMessage = async (req, res) => {
             return res.status(200).json({ message: 'Message not found or already deleted' });
         }
         if (io) {
-            io.to(message.sender_id).emit('message_deleted', { messageId });
-            io.to(message.receiver_id).emit('message_deleted', { messageId });
+            io.to(message.sender_id.toLowerCase()).emit('message_deleted', { messageId });
+            io.to(message.receiver_id.toLowerCase()).emit('message_deleted', { messageId });
         }
         res.status(200).json({ message: 'Message deleted' });
     } catch (error) { res.status(400).json({ error: error.message }); }
@@ -93,9 +93,9 @@ const deleteConversation = async (req, res) => {
             if (error) throw error;
 
             if (io) {
-                const payload = { user1, user2, deletedBy: 'admin', scope: 'all' };
-                io.to(user1).emit('conversation_deleted', payload);
-                io.to(user2).emit('conversation_deleted', payload);
+                const payload = { user1: user1.toLowerCase(), user2: user2.toLowerCase(), deletedBy: 'admin', scope: 'all' };
+                io.to(user1.toLowerCase()).emit('conversation_deleted', payload);
+                io.to(user2.toLowerCase()).emit('conversation_deleted', payload);
             }
             return res.status(200).json({ message: 'Conversation deleted for both users', deletedCount: deletedRows?.length || 0 });
         }
@@ -103,15 +103,20 @@ const deleteConversation = async (req, res) => {
         if (!requester) {
             return res.status(400).json({ error: 'requesterId is required for user-scoped conversation deletion' });
         }
-        if (requester !== user1 && requester !== user2) {
+        if (requester.toLowerCase() !== user1.toLowerCase() && requester.toLowerCase() !== user2.toLowerCase()) {
             return res.status(403).json({ error: 'Not allowed to delete this conversation' });
         }
 
         // [CHAT-MENU] Instead of deleting messages, mark conversation as deleted for the requesting user
         // This way the other user can still see the conversation
         // [CONVERSATION-DELETE-FIX] Handle unique constraint violation for idempotent deletion
+        // Normalize UUIDs to lowercase to avoid case-sensitivity mismatches
+        const normalizedUser1 = user1.toLowerCase();
+        const normalizedUser2 = user2.toLowerCase();
+        const normalizedRequester = requester.toLowerCase();
+
         const { data, error } = await supabase.from('conversation_deletions')
-            .insert([{ user_id: requester, conversation_user1: user1, conversation_user2: user2 }])
+            .insert([{ user_id: normalizedRequester, conversation_user1: normalizedUser1, conversation_user2: normalizedUser2 }])
             .select();
 
         if (error) {
@@ -128,8 +133,8 @@ const deleteConversation = async (req, res) => {
 
         // Notify the requester that their conversation was deleted
         if (io) {
-            const payload = { user1, user2, deletedBy: requester || null };
-            io.to(requester).emit('conversation_deleted', payload);
+            const payload = { user1: normalizedUser1, user2: normalizedUser2, deletedBy: normalizedRequester };
+            io.to(normalizedRequester).emit('conversation_deleted', payload);
         }
         // [CONVERSATION-DELETE-FIX] Consistent response whether new deletion or existing
         const successMessage = data ? 'Conversation deleted for you' : 'Conversation already deleted for you';
@@ -175,11 +180,13 @@ const getConversations = async (req, res) => {
 
         const deletedConvoSet = new Set();
         (deletedConvos || []).forEach(d => {
-            // [CONVERSATION-DELETE-FIX] Use consistent sorted key format
-            const key = d.conversation_user1 < d.conversation_user2
-                ? `${d.conversation_user1}|${d.conversation_user2}`
-                : `${d.conversation_user2}|${d.conversation_user1}`;
-            deletedConvoSet.add(key); // One consistent sorted key per pair
+            // [CONVERSATION-DELETE-FIX] Use consistent sorted key format with lowercase UUIDs
+            const u1 = d.conversation_user1.toLowerCase();
+            const u2 = d.conversation_user2.toLowerCase();
+            const key = u1 < u2
+                ? `${u1}|${u2}`
+                : `${u2}|${u1}`;
+            deletedConvoSet.add(key);
         });
 
         // Collect unique partner IDs
@@ -187,7 +194,9 @@ const getConversations = async (req, res) => {
         for (const msg of messages) {
             const partnerId = msg.sender_id === userId ? msg.receiver_id : msg.sender_id;
             // [CHAT-MENU] Skip if conversation was deleted by current user
-            const convoKey = userId < partnerId ? `${userId}|${partnerId}` : `${partnerId}|${userId}`;
+            const lowerUserId = userId.toLowerCase();
+            const lowerPartnerId = partnerId.toLowerCase();
+            const convoKey = lowerUserId < lowerPartnerId ? `${lowerUserId}|${lowerPartnerId}` : `${lowerPartnerId}|${lowerUserId}`;
             if (!deletedConvoSet.has(convoKey)) {
                 partnerIds.add(partnerId);
             }
@@ -210,7 +219,9 @@ const getConversations = async (req, res) => {
         for (const msg of messages) {
             const isSender = msg.sender_id === userId;
             const partnerId = isSender ? msg.receiver_id : msg.sender_id;
-            const convoKey = userId < partnerId ? `${userId}|${partnerId}` : `${partnerId}|${userId}`;
+            const lowerUserId = userId.toLowerCase();
+            const lowerPartnerId = partnerId.toLowerCase();
+            const convoKey = lowerUserId < lowerPartnerId ? `${lowerUserId}|${lowerPartnerId}` : `${lowerPartnerId}|${lowerUserId}`;
             // [USER-REPORT-MODERATION] Admin inspect can include user-hidden conversations.
             if (!seen.has(partnerId) && !deletedConvoSet.has(convoKey)) {
                 seen.add(partnerId);
@@ -268,8 +279,8 @@ const editMessage = async (req, res) => {
             return res.status(404).json({ error: 'Message not found after update' });
         }
         if (io) {
-            io.to(message.sender_id).emit('message_edited', updatedMessage);
-            io.to(message.receiver_id).emit('message_edited', updatedMessage);
+            io.to(message.sender_id.toLowerCase()).emit('message_edited', updatedMessage);
+            io.to(message.receiver_id.toLowerCase()).emit('message_edited', updatedMessage);
         }
         res.status(200).json(updatedMessage);
     } catch (error) { 

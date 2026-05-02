@@ -7,8 +7,12 @@ const register = async (req, res) => {
         const { data: existingUser } = await supabase.from('users').select('*').eq('email', email).single();
         if (existingUser) return res.status(400).json({ error: 'Email already exists' });
 
-        // 2. Create the account in Supabase Auth
-        const { data, error } = await supabase.auth.signUp({ email, password });
+        // 2. Create the account in Supabase Auth (pass full_name as user metadata)
+        const { data, error } = await supabase.auth.signUp({
+            email,
+            password,
+            options: { data: { full_name } }
+        });
         if (error) throw error;
 
         const userId = data.user.id;

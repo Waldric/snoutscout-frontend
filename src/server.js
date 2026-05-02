@@ -42,8 +42,9 @@ io.on('connection', (socket) => {
 
     // 1. When a user opens the app, they join a "room" named after their User ID
     socket.on('register', (userId) => {
-        socket.join(userId);
-        console.log(`[SOCKET] User ${userId} is now online and ready to receive messages.`);
+        const normalizedId = userId.toLowerCase();
+        socket.join(normalizedId);
+        console.log(`[SOCKET] User ${normalizedId} is now online and ready to receive messages.`);
     });
 
     // 2. Listen for outgoing messages
@@ -60,7 +61,7 @@ io.on('connection', (socket) => {
 
             if (!error && savedMsg) {
                 // Send the message to the receiver's screen instantly
-                io.to(receiver_id).emit('receive_message', savedMsg);
+                io.to(receiver_id.toLowerCase()).emit('receive_message', savedMsg);
                 // Send it back to the sender so it appears on their screen too
                 socket.emit('receive_message', savedMsg);
 
