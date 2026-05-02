@@ -76,7 +76,7 @@ export default function ChatNotificationsScreen({ navigation }: any) {
     });
     const result: Array<{ type: 'item'; item: AppNotification } | { type: 'section'; label: string }> = [];
     if (today.length > 0) result.push({ type: 'section', label: 'Today' }, ...today);
-    if (earlier.length > 0) result.push({ type: 'section', label: 'Earlier' }, ...earlier);
+    if (earlier.length > 0) result.push({ type: 'section', label: 'Previous' }, ...earlier);
     return result;
   }, [rest]);
 

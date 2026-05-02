@@ -131,30 +131,26 @@ export default function AdminReportsScreen({ navigation }: any) {
     );
   };
 
-  const handleReviewConversation = (report: any) => {
-    // [USER-REPORT-MODERATION] User reports should be reviewed in the exact reporter/reported thread before deletion.
-    const user2Id =
-      report.reported_user_id || report.reported_user?.id || report.item_id;
-
-    if (!report.reporter_id || !user2Id) {
-      Alert.alert(
-        "Error",
-        "Could not find conversation participants. The report data may be incomplete.",
-      );
-      return;
-    }
-
-    navigation.navigate("AdminMessageThreadScreen", {
-      user1: report.reporter_id,
-      user1Name:
-        report.reporter?.full_name || report.reporter?.email || "Reporter",
-      user2: user2Id,
-      user2Name:
-        report.reported_user?.full_name ||
-        report.reported_user?.email ||
-        "Reported User",
-      reportId: report.id,
-    });
+  const handleDeleteReport = (report: any) => {
+    Alert.alert(
+      "Delete Report",
+      "This report will be permanently removed. This action cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete Report",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api.dismissReport(report.id);
+              setReports((prev) => prev.filter((r) => r.id !== report.id));
+            } catch (e: any) {
+              Alert.alert("Error", e.message || "Could not delete report.");
+            }
+          },
+        },
+      ],
+    );
   };
 
   const typeLabel = (type: string) => {
@@ -428,25 +424,16 @@ export default function AdminReportsScreen({ navigation }: any) {
                     style={[
                       styles.actionBtn,
                       {
-                        backgroundColor: typeColor(item.report_type) + "12",
-                        borderColor: typeColor(item.report_type) + "40",
+                        backgroundColor: "#FDECEA",
+                        borderColor: "#FFCDD2",
                         flex: 1,
                       },
                     ]}
-                    onPress={() => handleReviewConversation(item)}
+                    onPress={() => handleDeleteReport(item)}
                   >
-                    <Ionicons
-                      name="chatbubbles-outline"
-                      size={15}
-                      color={typeColor(item.report_type)}
-                    />
-                    <Text
-                      style={[
-                        styles.actionBtnText,
-                        { color: typeColor(item.report_type) },
-                      ]}
-                    >
-                      Review Conversation
+                    <Ionicons name="trash-outline" size={15} color="#D32F2F" />
+                    <Text style={[styles.actionBtnText, { color: "#D32F2F" }]}>
+                      Delete Report
                     </Text>
                   </Pressable>
                 ) : (

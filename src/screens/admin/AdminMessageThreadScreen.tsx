@@ -112,7 +112,7 @@ export default function AdminMessageThreadScreen({ route, navigation }: any) {
       <View style={[styles.banner, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '30' }]}>
         <Ionicons name="shield-checkmark-outline" size={14} color={colors.primary} />
         <Text style={[styles.bannerText, { color: colors.primary }]}>
-          Admin view — review messages before clearing the conversation for both users.
+          Admin view — inspect messages before making decisions.
         </Text>
       </View>
 
