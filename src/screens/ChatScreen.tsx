@@ -11,6 +11,7 @@ import {
   Alert,
   Modal,
   TouchableWithoutFeedback,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
@@ -54,6 +55,7 @@ export default function ChatScreen({ route, navigation }: any) {
   const [senderId, setSenderId] = useState<string | null>(
     routeSenderId || null,
   );
+  const [senderIdLoaded, setSenderIdLoaded] = useState(false);
 
   // Message Options State
   const [selectedMessage, setSelectedMessage] = useState<any>(null);
@@ -65,11 +67,13 @@ export default function ChatScreen({ route, navigation }: any) {
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]); // [MESSAGING-FIX]
   const [reportDetails, setReportDetails] = useState(""); // [MESSAGING-FIX]
   const [submittingReport, setSubmittingReport] = useState(false); // [MESSAGING-FIX]
+  const [sendingMessage, setSendingMessage] = useState(false);
 
   const socketRef = useRef<Socket | null>(null);
   const flatListRef = useRef<FlatList>(null);
   const senderIdRef = useRef<string | null>(null);
   const messagesRef = useRef<any[]>([]);
+  const socketSetupRef = useRef(false);
   const safeExitChatToMessages = () => {
     navigation.reset({
       index: 0,
@@ -78,31 +82,41 @@ export default function ChatScreen({ route, navigation }: any) {
   };
 
   const setupSocketConnection = useCallback(async () => {
+    if (socketSetupRef.current) return;
+    socketSetupRef.current = true;
+
     try {
-      const currentSenderId =
-        routeSenderId || (await AsyncStorage.getItem("userId"));
+      let currentSenderId = routeSenderId;
+      if (!currentSenderId) {
+        currentSenderId = await AsyncStorage.getItem("userId");
+      }
       setSenderId(currentSenderId);
+      setSenderIdLoaded(true);
       if (!currentSenderId) return;
 
-      // Fetch message history
       const history = await api.getMessages(currentSenderId, receiverId);
       setMessages((history || []).map(normalizeMessage));
 
-      // Mark conversation as read
       const readRaw = await AsyncStorage.getItem(CHAT_READ_KEY);
       const readMap = readRaw ? JSON.parse(readRaw) : {};
       readMap[receiverId] = new Date().toISOString();
       await AsyncStorage.setItem(CHAT_READ_KEY, JSON.stringify(readMap));
 
-      // Disconnect existing socket if any
       socketRef.current?.disconnect();
 
-      // Create new socket connection
-      socketRef.current = io(SOCKET_URL);
-      socketRef.current.emit("register", currentSenderId.toLowerCase());
+      const socket = io(SOCKET_URL, { reconnection: true, reconnectionAttempts: 5 });
+      socketRef.current = socket;
+      socket.emit("register", currentSenderId.toLowerCase());
 
-      // Set up event listeners
-      socketRef.current.on("receive_message", (newMessage) => {
+      socket.on("connect", () => {
+        console.log("[SOCKET] ChatScreen connected:", socket.id);
+      });
+
+      socket.on("connect_error", (err) => {
+        console.error("[SOCKET] ChatScreen connection error:", err.message);
+      });
+
+      socket.on("receive_message", (newMessage) => {
         const normalized = normalizeMessage(newMessage);
         setMessages((prev) => {
           const nid = getMessageId(normalized);
@@ -115,7 +129,7 @@ export default function ChatScreen({ route, navigation }: any) {
         );
       });
 
-      socketRef.current.on("message_edited", (updatedMessage) => {
+      socket.on("message_edited", (updatedMessage) => {
         const normalized = normalizeMessage(updatedMessage);
         const uid = getMessageId(normalized);
         setMessages((prev) =>
@@ -123,13 +137,13 @@ export default function ChatScreen({ route, navigation }: any) {
         );
       });
 
-      socketRef.current.on("message_deleted", ({ messageId }) => {
+      socket.on("message_deleted", ({ messageId }) => {
         setMessages((prev) =>
           prev.filter((m) => getMessageId(m) !== messageId),
         );
       });
 
-      socketRef.current.on(
+      socket.on(
         "conversation_deleted",
         ({ user1, user2, deletedBy }) => {
           const me = senderIdRef.current;
@@ -166,8 +180,8 @@ export default function ChatScreen({ route, navigation }: any) {
       onChatEnter?.();
 
       return () => {
-        // Keep socket connected (don't disconnect on blur)
-        // This allows messages to be received even when not actively viewing the screen
+        // Reset setup flag so socket can be re-established on next focus
+        socketSetupRef.current = false;
       };
     }, [setupSocketConnection, onChatEnter]),
   );
@@ -176,6 +190,8 @@ export default function ChatScreen({ route, navigation }: any) {
   useEffect(() => {
     return () => {
       socketRef.current?.disconnect();
+      socketRef.current = null;
+      socketSetupRef.current = false;
     };
   }, []);
 
@@ -194,8 +210,15 @@ export default function ChatScreen({ route, navigation }: any) {
   };
 
   const sendMessage = async () => {
+    if (!senderIdLoaded) {
+      Alert.alert("Not ready", "Please wait while the chat initializes.");
+      return;
+    }
     const currentSenderId = senderIdRef.current;
-    if (!currentSenderId) return;
+    if (!currentSenderId) {
+      Alert.alert("Error", "Unable to identify you. Please try re-entering the chat.");
+      return;
+    }
     if (inputText.trim() === "") return;
     const textToSend = inputText.trim();
 
@@ -221,10 +244,14 @@ export default function ChatScreen({ route, navigation }: any) {
       }
     } else {
       // HANDLE NEW MESSAGE
+      if (!socketRef.current || !socketRef.current.connected) {
+        Alert.alert("Connection error", "Not connected to chat server. Please check your connection and try again.");
+        return;
+      }
+
+      setSendingMessage(true);
       setInputText("");
 
-      // Update readMap BEFORE sending so this conversation doesn't show as unread
-      // Use a buffer (+1000ms) to ensure this timestamp is always >= the server timestamp
       const updateReadMapBeforeSend = async () => {
         const futureTime = new Date(Date.now() + 1000).toISOString();
         const readRaw = await AsyncStorage.getItem(CHAT_READ_KEY);
@@ -234,11 +261,23 @@ export default function ChatScreen({ route, navigation }: any) {
       };
       updateReadMapBeforeSend().catch(() => {});
 
-      socketRef.current?.emit("send_message", {
-        sender_id: currentSenderId,
-        receiver_id: receiverId,
-        text: textToSend,
-      });
+      try {
+        socketRef.current.emit("send_message", {
+          sender_id: currentSenderId,
+          receiver_id: receiverId,
+          text: textToSend,
+        }, (response: any) => {
+          if (!response?.success) {
+            setInputText(textToSend);
+            Alert.alert("Send failed", response?.error || "Failed to send message. Please try again.");
+          }
+          setSendingMessage(false);
+        });
+      } catch (e: any) {
+        setInputText(textToSend);
+        Alert.alert("Send failed", e?.message || "Failed to send message. Please try again.");
+        setSendingMessage(false);
+      }
     }
   };
 
@@ -487,14 +526,19 @@ export default function ChatScreen({ route, navigation }: any) {
               style={[
                 styles.sendButton,
                 {
-                  backgroundColor: inputText.trim()
+                  backgroundColor: inputText.trim() && !sendingMessage
                     ? colors.primary
                     : colors.border,
                 },
               ]}
               onPress={sendMessage}
+              disabled={sendingMessage}
             >
-              <Ionicons name="send" size={16} color="#FFF" />
+              {sendingMessage ? (
+                <ActivityIndicator size="small" color="#FFF" />
+              ) : (
+                <Ionicons name="send" size={16} color="#FFF" />
+              )}
             </Pressable>
           </View>
         </View>

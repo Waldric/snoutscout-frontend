@@ -34,104 +34,132 @@ export default function PetChatsScreen({ navigation, onChatEnter }: any) {
   const [activeTab, setActiveTab] = useState<"all" | "unread">("all");
   const [readMap, setReadMap] = useState<Record<string, string>>({});
   const socketRef = useRef<Socket | null>(null);
+  const currentUserIdRef = useRef<string | null>(null);
+  const conversationsRef = useRef<any[]>([]);
+  const socketSetupRef = useRef(false);
+
+  const loadConversations = useCallback(async (userId: string) => {
+    setLoading(true);
+    try {
+      const result = await api.getConversations(userId);
+      setConversations(result);
+    } catch (e) {
+      console.error("Failed to load conversations:", e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
+      let isFocused = true;
       Promise.all([
         AsyncStorage.getItem("userId"),
         AsyncStorage.getItem(CHAT_READ_KEY),
       ]).then(([id, rawReadMap]) => {
+        if (!isFocused) return;
         setCurrentUserId(id);
+        currentUserIdRef.current = id;
         setReadMap(rawReadMap ? JSON.parse(rawReadMap) : {});
         if (id) {
-          api
-            .getConversations(id)
-            .then(setConversations)
-            .finally(() => setLoading(false));
+          loadConversations(id);
         } else {
           setLoading(false);
         }
       });
-    }, []),
+      return () => {
+        isFocused = false;
+      };
+    }, [loadConversations]),
   );
 
   // Keep conversations list up-to-date in real-time
   useEffect(() => {
     if (!currentUserId) return;
+    if (socketSetupRef.current) return;
+    socketSetupRef.current = true;
 
-    // Disconnect previous socket if it exists (e.g., user switched accounts)
     socketRef.current?.disconnect();
 
-    const socket = io(SOCKET_URL);
+    const socket = io(SOCKET_URL, { reconnection: true, reconnectionAttempts: 5 });
     socketRef.current = socket;
 
     socket.emit("register", currentUserId.toLowerCase());
 
-   socket.on("receive_message", async (newMessage: any) => {
-  const lowerCurrent = currentUserId.toLowerCase();
-  const partnerId =
-    newMessage.sender_id.toLowerCase() === lowerCurrent
-      ? newMessage.receiver_id
-      : newMessage.sender_id;
-
-  // Capture whether this partner already exists BEFORE any setState
-  setConversations((prev) => {
-    const idx = prev.findIndex((c) => c.partnerId.toLowerCase() === partnerId.toLowerCase());
-    if (idx < 0) return prev; // new convo — handled async below
-
-    const next = [...prev];
-    const updated = {
-      ...next[idx],
-      latestMessage: newMessage.text,
-      createdAt: newMessage.created_at,
-    };
-    next.splice(idx, 1);
-    return [updated, ...next];
-  });
-
-  // ✅ Use functional read to check live state
-  const isNewConversation = await new Promise<boolean>((resolve) => {
-    setConversations((prev) => {
-      resolve(prev.findIndex((c) => c.partnerId.toLowerCase() === partnerId.toLowerCase()) < 0);
-      return prev; // no-op setter just to read state
+    socket.on("connect", () => {
+      console.log("[SOCKET] PetChatsScreen connected:", socket.id);
     });
-  });
 
-  if (isNewConversation) {
-    try {
-      const updatedConversations = await api.getConversations(currentUserId!);
-      setConversations(updatedConversations);
-    } catch (e) {
-      try {
-        const partner = await api.getUserProfile(partnerId);
-        setConversations((prev) => [{
-          partnerId,
-          partnerName: partner?.full_name || partner?.email || 'Unknown User',
-          partnerAvatar: partner?.avatar_url || null,
-          latestMessage: newMessage.text,
-          createdAt: newMessage.created_at,
-          messageCount: 1,
-        }, ...prev]);
-      } catch {
-        setConversations((prev) => [{
-          partnerId,
-          partnerName: 'Unknown User',
-          partnerAvatar: null,
-          latestMessage: newMessage.text,
-          createdAt: newMessage.created_at,
-          messageCount: 1,
-        }, ...prev]);
+    socket.on("connect_error", (err) => {
+      console.error("[SOCKET] PetChatsScreen connection error:", err.message);
+    });
+
+    socket.on("receive_message", async (newMessage: any) => {
+      const uid = currentUserIdRef.current;
+      if (!uid) return;
+
+      const lowerCurrent = uid.toLowerCase();
+      const partnerId =
+        newMessage.sender_id.toLowerCase() === lowerCurrent
+          ? newMessage.receiver_id
+          : newMessage.sender_id;
+
+      // Check if conversation already exists using ref for reliable state
+      const existingIdx = conversationsRef.current.findIndex(
+        (c) => c.partnerId.toLowerCase() === partnerId.toLowerCase()
+      );
+
+      if (existingIdx >= 0) {
+        // Update existing conversation — move to top
+        setConversations((prev) => {
+          const idx = prev.findIndex(
+            (c) => c.partnerId.toLowerCase() === partnerId.toLowerCase()
+          );
+          if (idx < 0) return prev;
+          const next = [...prev];
+          const updated = {
+            ...next[idx],
+            latestMessage: newMessage.text,
+            createdAt: newMessage.created_at,
+          };
+          next.splice(idx, 1);
+          return [updated, ...next];
+        });
+      } else {
+        // New conversation — fetch full list from server
+        try {
+          const updatedConversations = await api.getConversations(uid);
+          setConversations(updatedConversations);
+        } catch (e) {
+          try {
+            const partner = await api.getUserProfile(partnerId);
+            setConversations((prev) => [{
+              partnerId,
+              partnerName: partner?.full_name || partner?.email || "Unknown User",
+              partnerAvatar: partner?.avatar_url || null,
+              latestMessage: newMessage.text,
+              createdAt: newMessage.created_at,
+              messageCount: 1,
+            }, ...prev]);
+          } catch {
+            setConversations((prev) => [{
+              partnerId,
+              partnerName: "Unknown User",
+              partnerAvatar: null,
+              latestMessage: newMessage.text,
+              createdAt: newMessage.created_at,
+              messageCount: 1,
+            }, ...prev]);
+          }
+        }
       }
-    }
-  }
 
-  // [MESSAGING-FIX] Incoming messages should stay unread until the user opens that conversation.
-  if (newMessage.sender_id.toLowerCase() !== lowerCurrent) {
-    const readRaw = await AsyncStorage.getItem(CHAT_READ_KEY);
-    setReadMap(readRaw ? JSON.parse(readRaw) : {});
-  }
-});
+      // [MESSAGING-FIX] Incoming messages should stay unread until the user opens that conversation.
+      if (newMessage.sender_id.toLowerCase() !== lowerCurrent) {
+        const readRaw = await AsyncStorage.getItem(CHAT_READ_KEY);
+        setReadMap(readRaw ? JSON.parse(readRaw) : {});
+      }
+    });
 
     // [CONVERSATION-DELETE-FIX] Listen for conversation deletion events
     socket.on("conversation_deleted", (payload: any) => {
@@ -150,8 +178,14 @@ export default function PetChatsScreen({ navigation, onChatEnter }: any) {
     return () => {
       socket.disconnect();
       if (socketRef.current === socket) socketRef.current = null;
+      socketSetupRef.current = false;
     };
   }, [currentUserId]);
+
+  // Keep conversationsRef in sync with state
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
 
   const withUnreadMeta = useMemo(
     () =>
