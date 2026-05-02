@@ -46,7 +46,7 @@ export default function BottomNavBar({
     <View
       style={[
         styles.container,
-        { backgroundColor: colors.surface, bottom: insets.bottom + 4 },
+        { backgroundColor: colors.surface, bottom: insets.bottom > 0 ? insets.bottom - 8 : 8},
       ]}
     >
       {NAV_ITEMS.map((item) => {
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     borderRadius: 34,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     elevation: 10,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 5 },
